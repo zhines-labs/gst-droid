@@ -3,8 +3,8 @@
 
 Name:           %{gstreamer}%{majorminor}-droid
 Summary:        GStreamer droid plug-in contains elements using the Android HAL
-Version:        1.0.0
-Release:        1
+Version:        0.20261102.0
+Release:        1.12.2.blueline
 License:        LGPLv2+
 URL:            https://github.com/sailfishos/gst-droid
 Source0:        %{name}-%{version}.tar.gz
@@ -19,7 +19,6 @@ BuildRequires:  pkgconfig(nemo-gstreamer-interfaces-1.0) >= 0.20200421.0
 BuildRequires:  pkgconfig(libexif)
 BuildRequires:  meson
 BuildRequires:  pkgconfig(droidmedia) >= 0.20260902.0
-Requires:       droidmedia >= 0.20260902.0
 
 %description
 GStreamer droid plug-in contains elements using the Android HAL
