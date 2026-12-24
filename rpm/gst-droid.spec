@@ -4,7 +4,7 @@
 Name:           %{gstreamer}%{majorminor}-droid
 Summary:        GStreamer droid plug-in contains elements using the Android HAL
 Version:        0.20261102.0
-Release:        1.12.2.blueline
+Release:        1.12.3.blueline
 License:        LGPLv2+
 URL:            https://github.com/sailfishos/gst-droid
 Source0:        %{name}-%{version}.tar.gz
@@ -41,6 +41,9 @@ Requires:  %{gstreamer}%{majorminor}-droid = %{version}-%{release}
 %setup -q
 
 %build
+# halium-android-rootfs 12.0 ships a libdroidmedia.so whose DroidMediaCodecMetaData
+# has no stride fields. Building against the newer header makes every codec fail.
+export CFLAGS="%{optflags} -DHALIUM12_DROIDMEDIA_NO_STRIDE -I/usr/include/droidmedia -include $PWD/compat/droidmediacodec.h"
 %meson
 %meson_build
 

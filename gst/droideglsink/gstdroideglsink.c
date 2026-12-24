@@ -205,8 +205,9 @@ gst_droideglsink_propose_allocation (GstBaseSink * bsink, GstQuery * query)
       }
     }
 
-    gst_query_add_allocation_pool (query, pool, size, min,
-        min > max ? min : max);
+    /* max == 0 means unlimited. Advertising min instead capped software decoding
+     * at two buffers, both of which the compositor can hold: a deadlock. */
+    gst_query_add_allocation_pool (query, pool, size, min, max);
 
     sink->pool = pool;
   }

@@ -1189,6 +1189,7 @@ gst_droidvdec_start (GstVideoDecoder * decoder)
   dec->downstream_flow_ret = GST_FLOW_OK;
   dec->codec_type = NULL;
   dec->dirty = TRUE;
+  dec->discard = FALSE;
   dec->running = TRUE;
   dec->format = GST_VIDEO_FORMAT_UNKNOWN;
   dec->codec_reported_height = -1;
@@ -1320,6 +1321,7 @@ gst_droidvdec_finish (GstVideoDecoder * decoder)
 
   if (dec->codec && dec->state == GST_DROID_VDEC_STATE_OK) {
     GstBufferPool *pool = gst_video_decoder_get_buffer_pool (decoder);
+    gboolean stopped = FALSE;
 
     GST_INFO_OBJECT (dec, "draining");
     dec->state = GST_DROID_VDEC_STATE_WAITING_FOR_EOS;
@@ -1329,7 +1331,23 @@ gst_droidvdec_finish (GstVideoDecoder * decoder)
     GST_LOG_OBJECT (dec, "releasing stream lock");
     GST_VIDEO_DECODER_STREAM_UNLOCK (decoder);
     /* Now we wait for the codec to signal EOS */
-    g_cond_wait (&dec->state_cond, &dec->state_lock);
+    if (!dec->discard) {
+      g_cond_wait (&dec->state_cond, &dec->state_lock);
+    } else if (!g_cond_wait_until (&dec->state_cond, &dec->state_lock,
+            g_get_monotonic_time () + 100 * G_TIME_SPAN_MILLISECOND)) {
+      /* The remaining frames are unwanted after a flush, and the codec can not
+       * output them while the application holds the buffers and waits for us.
+       * Stopping the codec wakes up the reader, which then signals EOS. */
+      GST_INFO_OBJECT (dec, "discarding pending frames");
+      GST_DROIDVDEC_STATE_UNLOCK (dec);
+      droid_media_codec_stop (dec->codec);
+      stopped = TRUE;
+      GST_DROIDVDEC_STATE_LOCK (dec);
+      if (dec->state == GST_DROID_VDEC_STATE_WAITING_FOR_EOS) {
+        g_cond_wait_until (&dec->state_cond, &dec->state_lock,
+            g_get_monotonic_time () + G_TIME_SPAN_SECOND);
+      }
+    }
 
     droid_media_buffer_queue_set_callbacks (droid_media_codec_get_buffer_queue
         (dec->codec), NULL, NULL);
@@ -1346,7 +1364,9 @@ gst_droidvdec_finish (GstVideoDecoder * decoder)
     GST_LOG_OBJECT (dec, "acquired stream lock");
 
     if (dec->codec) {
-      droid_media_codec_stop (dec->codec);
+      if (!stopped) {
+        droid_media_codec_stop (dec->codec);
+      }
       droid_media_codec_destroy (dec->codec);
       dec->codec = NULL;
     }
@@ -1354,6 +1374,7 @@ gst_droidvdec_finish (GstVideoDecoder * decoder)
     dec->dirty = TRUE;
   }
 
+  dec->discard = FALSE;
   dec->state = GST_DROID_VDEC_STATE_OK;
 
   GST_DROIDVDEC_STATE_UNLOCK (dec);
@@ -1542,6 +1563,7 @@ gst_droidvdec_flush (GstVideoDecoder * decoder)
   GST_DROIDVDEC_STATE_LOCK (dec);
   if (dec->state != GST_DROID_VDEC_STATE_WAITING_FOR_EOS) {
     dec->dirty = TRUE;
+    dec->discard = TRUE;
     dec->state = GST_DROID_VDEC_STATE_OK;
   }
   GST_DROIDVDEC_STATE_UNLOCK (dec);
@@ -1572,6 +1594,7 @@ gst_droidvdec_change_state (GstElement * element, GstStateChange transition)
      * gst_droidvdec_stop_loop() will deadlock
      */
     if (dec->codec) {
+      dec->discard = TRUE;
       finish_res = gst_droidvdec_finish (decoder);
     }
 

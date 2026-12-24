@@ -72,6 +72,7 @@ struct _GstDroidVDec
   GstFlowReturn downstream_flow_ret;
   GstBuffer *codec_data;
   gboolean dirty;
+  gboolean discard;
   DroidMediaRect crop_rect;
   gboolean running;
   gboolean use_hardware_buffers;
